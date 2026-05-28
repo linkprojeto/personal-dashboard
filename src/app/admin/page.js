@@ -12,23 +12,11 @@ export default function AdminPage() {
   const [profile, setProfile] = useState(null)
   const [students, setStudents] = useState([])
 
-  const [showModal, setShowModal] = useState(false)
-
-  const [selectedStudent, setSelectedStudent] = useState(null)
-
-  const [day, setDay] = useState('')
-  const [exercise, setExercise] = useState('')
-  const [series, setSeries] = useState('')
-  const [reps, setReps] = useState('')
-  const [notes, setNotes] = useState('')
-
-  const [editingWorkout, setEditingWorkout] = useState(null)
-
   useEffect(() => {
-    getProfile()
+    getData()
   }, [])
 
-  async function getProfile() {
+  async function getData() {
 
     const {
       data: { user }
@@ -39,165 +27,41 @@ export default function AdminPage() {
       return
     }
 
-    const { data } = await supabase
+    const { data: profileData } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
       .single()
 
-    if (!data || data.role !== 'admin') {
+    if (!profileData) {
       router.push('/dashboard')
       return
     }
 
-    setProfile(data)
+    if (profileData.role !== 'admin') {
+      router.push('/dashboard')
+      return
+    }
 
-    getStudents()
+    setProfile(profileData)
 
-    setLoading(false)
-  }
-
-  async function getStudents() {
-
-    const { data } = await supabase
+    const { data: studentsData } = await supabase
       .from('profiles')
       .select('*')
       .eq('role', 'student')
 
-    if (!data) return
+    setStudents(studentsData || [])
 
-    const studentsWithWorkouts = await Promise.all(
-
-      data.map(async (student) => {
-
-        const { data: workouts } = await supabase
-          .from('workouts')
-          .select('*')
-          .eq('user_id', student.id)
-
-        return {
-          ...student,
-          workouts
-        }
-
-      })
-
-    )
-
-    setStudents(studentsWithWorkouts)
+    setLoading(false)
   }
 
-  function openCreateWorkout(student) {
-
-    setEditingWorkout(null)
-
-    setSelectedStudent(student)
-
-    setDay('')
-    setExercise('')
-    setSeries('')
-    setReps('')
-    setNotes('')
-
-    setShowModal(true)
+  function createWorkout(student) {
+    router.push(`/create-workout?student=${student.id}`)
   }
 
-  function editWorkout(workout) {
-
-    setEditingWorkout(workout)
-
-    setDay(workout.day)
-    setExercise(workout.exercise)
-    setSeries(workout.series)
-    setReps(workout.reps)
-    setNotes(workout.notes)
-
-    setSelectedStudent({
-      id: workout.user_id,
-      email: 'Aluno'
-    })
-
-    setShowModal(true)
-  }
-
-  async function createWorkout() {
-
-    if (!selectedStudent) return
-
-    // EDITAR TREINO
-
-    if (editingWorkout) {
-
-      const { error } = await supabase
-        .from('workouts')
-        .update({
-          day,
-          exercise,
-          series,
-          reps,
-          notes
-        })
-        .eq('id', editingWorkout.id)
-
-      if (error) {
-        alert('Erro ao atualizar treino')
-        return
-      }
-
-      alert('Treino atualizado')
-
-    } else {
-
-      // CRIAR TREINO
-
-      const { error } = await supabase
-        .from('workouts')
-        .insert([
-          {
-            user_id: selectedStudent.id,
-            day,
-            exercise,
-            series,
-            reps,
-            notes,
-            completed: false
-          }
-        ])
-
-      if (error) {
-        alert('Erro ao criar treino')
-        return
-      }
-
-      alert('Treino criado')
-
-    }
-
-    setShowModal(false)
-
-    setEditingWorkout(null)
-
-    setDay('')
-    setExercise('')
-    setSeries('')
-    setReps('')
-    setNotes('')
-
-    getStudents()
-  }
-
-  async function deleteWorkout(id) {
-
-    const confirmDelete = confirm('Deseja excluir esse treino?')
-
-    if (!confirmDelete) return
-
-    await supabase
-      .from('workouts')
-      .delete()
-      .eq('id', id)
-
-    getStudents()
+  async function logout() {
+    await supabase.auth.signOut()
+    router.push('/login')
   }
 
   if (loading) {
@@ -210,148 +74,70 @@ export default function AdminPage() {
 
   return (
 
-    <main className="min-h-screen bg-black text-white p-10">
+    <main className="min-h-screen bg-black text-white p-4 md:p-10">
 
-      <h1 className="text-7xl font-bold mb-3">
-        Painel Admin
-      </h1>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-10">
 
-      <p className="text-gray-400 text-2xl mb-12">
-        Bem-vindo, {profile?.email}
-      </p>
+        <div>
 
-      <div className="grid gap-8">
+          <h1 className="text-5xl md:text-7xl font-bold leading-tight">
+            Painel Admin
+          </h1>
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8">
+          <p className="text-gray-400 text-lg md:text-2xl mt-2">
+            Bem-vindo, {profile?.email}
+          </p>
 
-          <h2 className="text-5xl font-bold mb-8">
+        </div>
+
+        <button
+          onClick={logout}
+          className="bg-red-600 hover:bg-red-700 transition px-5 py-3 rounded-2xl font-bold w-full md:w-auto"
+        >
+          Sair
+        </button>
+
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+
+        <div className="xl:col-span-2 bg-zinc-900 border border-zinc-800 rounded-3xl p-5 md:p-8">
+
+          <h2 className="text-3xl md:text-5xl font-bold mb-8">
             Alunos
           </h2>
 
-          <div className="space-y-6">
+          <div className="space-y-4">
 
             {students.map(student => (
 
               <div
                 key={student.id}
-                className="bg-black border border-zinc-800 rounded-3xl p-6"
+                className="bg-black border border-zinc-800 rounded-3xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-5"
               >
 
-                <div className="flex items-center justify-between mb-6">
+                <div>
 
-                  <div>
+                  <h3 className="text-2xl md:text-3xl font-bold break-all">
+                    {student.name}
+                  </h3>
 
-                    <h3 className="text-3xl font-bold">
-                      {student.email}
-                    </h3>
+                  <p className="text-gray-400 mt-1 break-all">
+                    {student.email}
+                  </p>
 
-                    <p className="text-gray-400 text-xl">
-                      {student.email}
-                    </p>
-
-                  </div>
-
-                  <button
-                    onClick={() => openCreateWorkout(student)}
-                    className="bg-white text-black px-6 py-4 rounded-2xl font-bold hover:bg-gray-200 transition"
-                  >
-                    Criar treino
-                  </button>
+                  <span className="inline-block mt-4 bg-blue-600 px-4 py-1 rounded-full text-sm">
+                    {student.role}
+                  </span>
 
                 </div>
 
-                <div className="space-y-4">
-
-                  {student.workouts?.map(workout => (
-
-                    <div
-                      key={workout.id}
-                      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-                    >
-
-                      <div className="flex items-center justify-between mb-4">
-
-                        <div>
-
-                          <h4 className="text-2xl font-bold">
-                            {workout.exercise}
-                          </h4>
-
-                          <p className="text-gray-400">
-                            {workout.day}
-                          </p>
-
-                        </div>
-
-                        <div className="flex gap-3">
-
-                          <button
-                            onClick={() => editWorkout(workout)}
-                            className="bg-yellow-600 hover:bg-yellow-700 px-4 py-2 rounded-xl font-semibold"
-                          >
-                            Editar
-                          </button>
-
-                          <button
-                            onClick={() => deleteWorkout(workout.id)}
-                            className="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-xl font-semibold"
-                          >
-                            Excluir
-                          </button>
-
-                        </div>
-
-                      </div>
-
-                      <div className="flex gap-4 mb-4">
-
-                        <div className="bg-black border border-zinc-800 rounded-2xl p-4">
-
-                          <p className="text-gray-400">
-                            Séries
-                          </p>
-
-                          <p className="text-2xl font-bold">
-                            {workout.series}
-                          </p>
-
-                        </div>
-
-                        <div className="bg-black border border-zinc-800 rounded-2xl p-4">
-
-                          <p className="text-gray-400">
-                            Reps
-                          </p>
-
-                          <p className="text-2xl font-bold">
-                            {workout.reps}
-                          </p>
-
-                        </div>
-
-                      </div>
-
-                      {workout.notes && (
-
-                        <div className="bg-black border border-zinc-800 rounded-2xl p-4">
-
-                          <p className="text-gray-400 mb-2">
-                            Observações
-                          </p>
-
-                          <p>
-                            {workout.notes}
-                          </p>
-
-                        </div>
-
-                      )}
-
-                    </div>
-
-                  ))}
-
-                </div>
+                <button
+                  onClick={() => createWorkout(student)}
+                  className="bg-white text-black font-bold px-6 py-4 rounded-2xl hover:scale-105 transition"
+                >
+                  Criar treino
+                </button>
 
               </div>
 
@@ -362,99 +148,6 @@ export default function AdminPage() {
         </div>
 
       </div>
-
-      {showModal && (
-
-        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-6 z-50">
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 w-full max-w-2xl">
-
-            <h2 className="text-6xl font-bold mb-2">
-
-              {editingWorkout
-                ? 'Editar treino'
-                : 'Criar treino'}
-
-            </h2>
-
-            <p className="text-gray-400 text-2xl mb-8">
-              Aluno: {selectedStudent?.email}
-            </p>
-
-            <div className="space-y-5">
-
-              <input
-                type="text"
-                placeholder="Dia"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-                className="w-full bg-black border border-zinc-800 rounded-2xl p-5 text-xl"
-              />
-
-              <input
-                type="text"
-                placeholder="Exercício"
-                value={exercise}
-                onChange={(e) => setExercise(e.target.value)}
-                className="w-full bg-black border border-zinc-800 rounded-2xl p-5 text-xl"
-              />
-
-              <div className="grid grid-cols-2 gap-4">
-
-                <input
-                  type="text"
-                  placeholder="Séries"
-                  value={series}
-                  onChange={(e) => setSeries(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 rounded-2xl p-5 text-xl"
-                />
-
-                <input
-                  type="text"
-                  placeholder="Reps"
-                  value={reps}
-                  onChange={(e) => setReps(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 rounded-2xl p-5 text-xl"
-                />
-
-              </div>
-
-              <textarea
-                placeholder="Observações"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-black border border-zinc-800 rounded-2xl p-5 text-xl h-40"
-              />
-
-              <div className="flex gap-4 pt-4">
-
-                <button
-                  onClick={createWorkout}
-                  className="bg-blue-600 hover:bg-blue-700 px-8 py-5 rounded-2xl font-bold text-xl"
-                >
-
-                  {editingWorkout
-                    ? 'Salvar alterações'
-                    : 'Salvar treino'}
-
-                </button>
-
-                <button
-                  onClick={() => setShowModal(false)}
-                  className="bg-zinc-800 hover:bg-zinc-700 px-8 py-5 rounded-2xl font-bold text-xl"
-                >
-                  Cancelar
-                </button>
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      )}
 
     </main>
 
